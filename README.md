@@ -56,6 +56,22 @@ npm run build
 3. `Source`를 `GitHub Actions`로 선택
 4. `main`(또는 `master`) 브랜치에 push하면 `.github/workflows/deploy-pages.yml`이 자동 배포
 
+### Fallback: Branch (`main/docs`) 배포
+
+Actions 설정이 꼬였을 때는 아래 방식이 가장 단순합니다.
+
+1. 정적 파일 생성
+
+```bash
+npm run build:pages
+```
+
+2. `docs/`를 커밋/푸시
+3. GitHub `Settings > Pages`에서:
+   - `Source`: `Deploy from a branch`
+   - `Branch`: `main`
+   - `Folder`: `/docs`
+
 ## Keyboard shortcuts
 
 - `Space`: Start / Stop
