@@ -411,6 +411,7 @@ export default function App() {
       return;
     }
 
+    setIsLearningHelpShown(false);
     markSuccess();
   }, [isCountInActive, isCurrentChordAlreadyMarked, markSuccess, state.settings.scoringEnabled]);
 
@@ -419,6 +420,7 @@ export default function App() {
       return;
     }
 
+    setIsLearningHelpShown(false);
     markFail();
   }, [isCountInActive, isCurrentChordAlreadyMarked, markFail, state.settings.scoringEnabled]);
 
