@@ -6,11 +6,12 @@ import {
   MIN_INTERVAL,
   PROGRESSION_PRESETS,
 } from '../constants/music';
-import { PracticeSettings } from '../types';
+import { KeyOption, PracticeSettings } from '../types';
 
 interface SettingsPanelProps {
   settings: PracticeSettings;
   activeKeyCount: number;
+  activeKeyPool: KeyOption[];
   onPatchSettings: (patch: Partial<PracticeSettings>) => void;
   onToggleKey: (keyId: string) => void;
 }
@@ -39,12 +40,38 @@ function isPresetInterval(value: number): boolean {
   return INTERVAL_PRESETS.includes(Number(value.toFixed(1)));
 }
 
+function buildCustomOrderIds(poolIds: string[], customOrderIds: string[]): string[] {
+  const inPool = new Set(poolIds);
+  const used = new Set<string>();
+  const ordered: string[] = [];
+
+  for (const keyId of customOrderIds) {
+    if (!inPool.has(keyId) || used.has(keyId)) {
+      continue;
+    }
+    ordered.push(keyId);
+    used.add(keyId);
+  }
+
+  for (const keyId of poolIds) {
+    if (used.has(keyId)) {
+      continue;
+    }
+    ordered.push(keyId);
+    used.add(keyId);
+  }
+
+  return ordered;
+}
+
 export default function SettingsPanel({
   settings,
   activeKeyCount,
+  activeKeyPool,
   onPatchSettings,
   onToggleKey,
 }: SettingsPanelProps) {
+  const isProgressionMode = settings.mode === 'progression';
   const [intervalInputMode, setIntervalInputMode] = useState<IntervalInputMode>(() =>
     isPresetInterval(settings.intervalSec) ? 'preset' : 'custom',
   );
@@ -59,6 +86,20 @@ export default function SettingsPanel({
     return isPresetInterval(normalized) ? normalized.toString() : 'custom';
   }, [intervalInputMode, settings.intervalSec]);
 
+  const activePoolIds = useMemo(() => activeKeyPool.map((key) => key.id), [activeKeyPool]);
+  const activePoolById = useMemo(() => new Map(activeKeyPool.map((key) => [key.id, key])), [activeKeyPool]);
+  const customOrderIds = useMemo(
+    () => buildCustomOrderIds(activePoolIds, settings.customKeyOrderIds),
+    [activePoolIds, settings.customKeyOrderIds],
+  );
+  const customOrderKeys = useMemo(
+    () =>
+      customOrderIds
+        .map((keyId) => activePoolById.get(keyId))
+        .filter((key): key is KeyOption => key !== undefined),
+    [activePoolById, customOrderIds],
+  );
+  const hasAnyHelpEnabled = settings.showChordTones || settings.showKeyboardVoicing || settings.showScore;
   useEffect(() => {
     if (intervalInputMode === 'custom') {
       setCustomIntervalText(settings.intervalSec.toString());
@@ -89,6 +130,48 @@ export default function SettingsPanel({
     setCustomIntervalText(clamped.toString());
   };
 
+  const setKeyOrderMode = (mode: PracticeSettings['keyOrderMode']) => {
+    if (!isProgressionMode) {
+      return;
+    }
+
+    if (mode === 'custom') {
+      onPatchSettings({
+        keyOrderMode: 'custom',
+        customKeyOrderIds: customOrderIds,
+      });
+      return;
+    }
+
+    onPatchSettings({ keyOrderMode: mode });
+  };
+
+  const moveCustomOrderKey = (keyId: string, direction: -1 | 1) => {
+    if (!isProgressionMode) {
+      return;
+    }
+
+    const current = [...customOrderIds];
+    const index = current.indexOf(keyId);
+    if (index < 0) {
+      return;
+    }
+
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= current.length) {
+      return;
+    }
+
+    const temp = current[index];
+    current[index] = current[nextIndex];
+    current[nextIndex] = temp;
+
+    onPatchSettings({
+      keyOrderMode: 'custom',
+      customKeyOrderIds: current,
+    });
+  };
+
   return (
     <aside className="settings-panel">
       <section className="settings-section">
@@ -102,7 +185,7 @@ export default function SettingsPanel({
                 type="radio"
                 name="mode"
                 checked={settings.mode === 'random'}
-                onChange={() => onPatchSettings({ mode: 'random' })}
+                onChange={() => onPatchSettings({ mode: 'random', keyOrderMode: 'random' })}
               />
               랜덤 코드
             </label>
@@ -128,7 +211,7 @@ export default function SettingsPanel({
                 checked={settings.complexity === 'triad'}
                 onChange={() => onPatchSettings({ complexity: 'triad' })}
               />
-              트라이어드
+              3화음
             </label>
             <label>
               <input
@@ -146,28 +229,10 @@ export default function SettingsPanel({
                 checked={settings.complexity === 'both'}
                 onChange={() => onPatchSettings({ complexity: 'both' })}
               />
-              트라이어드 + 7화음
+              3화음 + 7화음
             </label>
           </div>
         </div>
-
-        {settings.mode === 'progression' && (
-          <div className="setting-row">
-            <span className="setting-label">중앙 표시</span>
-            <div className="inline-options">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={settings.showProgressionNameInMainDisplay}
-                  onChange={(event) =>
-                    onPatchSettings({ showProgressionNameInMainDisplay: event.target.checked })
-                  }
-                />
-                코드이름 대신 진행이름 보기
-              </label>
-            </div>
-          </div>
-        )}
 
         {settings.complexity !== 'triad' && (
           <div className="setting-row">
@@ -190,22 +255,6 @@ export default function SettingsPanel({
                   onChange={() => onPatchSettings({ seventhRhVoicingMode: '357' })}
                 />
                 3-5-7
-              </label>
-            </div>
-          </div>
-        )}
-
-        {settings.mode === 'progression' && (
-          <div className="setting-row">
-            <span className="setting-label">RH 전위 허용</span>
-            <div className="inline-options">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={settings.allowRhInversion}
-                  onChange={(event) => onPatchSettings({ allowRhInversion: event.target.checked })}
-                />
-                최소 이동 + LH 근처
               </label>
             </div>
           </div>
@@ -244,7 +293,7 @@ export default function SettingsPanel({
           <div className="key-grid-wrap">
             {shouldShowMajor(settings.scaleType) && (
               <div>
-                <h4>메이저</h4>
+                <h4>major</h4>
                 <div className="key-grid">
                   {MAJOR_KEYS.map((key) => (
                     <label key={key.id}>
@@ -262,7 +311,7 @@ export default function SettingsPanel({
 
             {shouldShowMinor(settings.scaleType) && (
               <div>
-                <h4>마이너</h4>
+                <h4>minor</h4>
                 <div className="key-grid">
                   {MINOR_KEYS.map((key) => (
                     <label key={key.id}>
@@ -280,6 +329,80 @@ export default function SettingsPanel({
           </div>
         )}
 
+        {isProgressionMode && (
+          <div className="setting-row">
+            <span className="setting-label">키 순서</span>
+            <div className="inline-options">
+              <label>
+                <input
+                  type="radio"
+                  name="keyOrderMode"
+                  checked={settings.keyOrderMode === 'random'}
+                  onChange={() => setKeyOrderMode('random')}
+                />
+                랜덤
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="keyOrderMode"
+                  checked={settings.keyOrderMode === 'fifths'}
+                  onChange={() => setKeyOrderMode('fifths')}
+                />
+                5도권 순서 (C → G → D ...)
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="keyOrderMode"
+                  checked={settings.keyOrderMode === 'fifths-reverse'}
+                  onChange={() => setKeyOrderMode('fifths-reverse')}
+                />
+                5도권 순서 거꾸로 (C → F → Bb ...)
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="keyOrderMode"
+                  checked={settings.keyOrderMode === 'custom'}
+                  onChange={() => setKeyOrderMode('custom')}
+                />
+                직접 입력
+              </label>
+            </div>
+
+            {settings.keyOrderMode === 'custom' && (
+              <div className="custom-order-list">
+                {customOrderKeys.map((key, index) => (
+                  <div key={key.id} className="custom-order-item">
+                    <span>
+                      {index + 1}. {key.label}
+                    </span>
+                    <div className="order-move-buttons">
+                      <button
+                        type="button"
+                        onClick={() => moveCustomOrderKey(key.id, -1)}
+                        disabled={index === 0}
+                        aria-label={`${key.label} 위로`}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveCustomOrderKey(key.id, 1)}
+                        disabled={index === customOrderKeys.length - 1}
+                        aria-label={`${key.label} 아래로`}
+                      >
+                        ↓
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="setting-row">
           <span className="setting-label">스케일 타입</span>
           <div className="inline-options">
@@ -290,7 +413,7 @@ export default function SettingsPanel({
                 checked={settings.scaleType === 'major'}
                 onChange={() => onPatchSettings({ scaleType: 'major' })}
               />
-              메이저만
+              major만
             </label>
             <label>
               <input
@@ -299,7 +422,7 @@ export default function SettingsPanel({
                 checked={settings.scaleType === 'minor'}
                 onChange={() => onPatchSettings({ scaleType: 'minor' })}
               />
-              마이너만
+              minor만
             </label>
             <label>
               <input
@@ -308,10 +431,47 @@ export default function SettingsPanel({
                 checked={settings.scaleType === 'both'}
                 onChange={() => onPatchSettings({ scaleType: 'both' })}
               />
-              메이저+마이너
+              major+minor
             </label>
           </div>
         </div>
+
+        {settings.mode === 'progression' && (
+          <>
+            <div className="setting-row">
+              <label className="setting-label" htmlFor="preset-select">
+                진행 순서
+              </label>
+              <select
+                id="preset-select"
+                value={settings.progressionPresetId}
+                onChange={(event) => onPatchSettings({ progressionPresetId: event.target.value })}
+              >
+                {PROGRESSION_PRESETS.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {settings.progressionPresetId === 'custom' && (
+              <div className="setting-row">
+                <label className="setting-label" htmlFor="custom-progression-input">
+                  커스텀 진행 (- 구분)
+                </label>
+                <input
+                  id="custom-progression-input"
+                  type="text"
+                  placeholder="ii-V-I 또는 2-5-1"
+                  value={settings.customProgression}
+                  onChange={(event) => onPatchSettings({ customProgression: event.target.value })}
+                />
+                <p className="setting-help">로마숫자, 숫자(1~7), V/V 형태를 모두 지원합니다.</p>
+              </div>
+            )}
+          </>
+        )}
 
         <div className="setting-row">
           <label className="setting-label" htmlFor="interval-select">
@@ -363,6 +523,25 @@ export default function SettingsPanel({
         <h3>표기</h3>
 
         <div className="setting-row">
+          <span className="setting-label">어렵게</span>
+          <div className="inline-options">
+            <label>
+              <input
+                type="checkbox"
+                checked={settings.showProgressionNameInMainDisplay}
+                onChange={(event) =>
+                  onPatchSettings({
+                    showProgressionNameInMainDisplay: event.target.checked,
+                    ...(event.target.checked ? { showKeyLabel: true } : {}),
+                  })
+                }
+              />
+              코드 이름 가리기
+            </label>
+          </div>
+        </div>
+
+        <div className="setting-row">
           <span className="setting-label">코드 표기법</span>
           <div className="inline-options">
             <label>
@@ -401,11 +580,18 @@ export default function SettingsPanel({
             <label>
               <input
                 type="checkbox"
-                checked={settings.showKeyLabel}
+                checked={settings.showProgressionNameInMainDisplay ? true : settings.showKeyLabel}
+                disabled={settings.showProgressionNameInMainDisplay}
                 onChange={(event) => onPatchSettings({ showKeyLabel: event.target.checked })}
               />
               키 표시
             </label>
+          </div>
+        </div>
+
+        <div className="setting-row">
+          <span className="setting-label">도움말</span>
+          <div className="inline-options inline-options-stack">
             <label>
               <input
                 type="checkbox"
@@ -423,14 +609,26 @@ export default function SettingsPanel({
               건반 보기
             </label>
             {settings.showKeyboardVoicing && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={settings.showKeyboardNoteLabels}
-                  onChange={(event) => onPatchSettings({ showKeyboardNoteLabels: event.target.checked })}
-                />
-                건반 위에 계이름 표기하기
-              </label>
+              <div className="nested-options">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={settings.showKeyboardNoteLabels}
+                    onChange={(event) => onPatchSettings({ showKeyboardNoteLabels: event.target.checked })}
+                  />
+                  건반 위에 계이름 표기하기
+                </label>
+                {settings.mode === 'progression' && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={settings.allowRhInversion}
+                      onChange={(event) => onPatchSettings({ allowRhInversion: event.target.checked })}
+                    />
+                    LH 이동을 고려한 전위 형태
+                  </label>
+                )}
+              </div>
             )}
             <label>
               <input
@@ -445,7 +643,7 @@ export default function SettingsPanel({
 
         <div className="setting-row">
           <span className="setting-label">채점 모드</span>
-          <div className="inline-options">
+          <div className="inline-options inline-options-stack">
             <label>
               <input
                 type="checkbox"
@@ -454,6 +652,29 @@ export default function SettingsPanel({
               />
               성공/실패 및 통계 표시
             </label>
+            {settings.scoringEnabled && (
+              <div className="nested-options">
+                <div className="learning-mode-option">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={settings.learningMode}
+                      disabled={!hasAnyHelpEnabled}
+                      onChange={(event) => onPatchSettings({ learningMode: event.target.checked })}
+                    />
+                    학습 모드
+                  </label>
+                  <span className="help-tooltip-wrap" tabIndex={0} role="note" aria-label="학습 모드 설명">
+                    ?
+                    <span className="help-tooltip-bubble" role="tooltip">
+                      카드를 클릭할 때 토글되는 뒷면이 생기고, 도움말의 내용이 카드 뒷면에 뜹니다. 자동 진행은
+                      멈춥니다. 소리는 뒷면에서 재생됩니다.
+                    </span>
+                  </span>
+                </div>
+                {!hasAnyHelpEnabled && <p className="setting-help">도움말을 하나라도 선택하세요.</p>}
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -489,42 +710,6 @@ export default function SettingsPanel({
           </div>
         </div>
       </section>
-
-      {settings.mode === 'progression' && (
-        <section className="settings-section">
-          <h3>진행</h3>
-          <div className="setting-row">
-            <label className="setting-label" htmlFor="preset-select">
-              프리셋
-            </label>
-            <select
-              id="preset-select"
-              value={settings.progressionPresetId}
-              onChange={(event) => onPatchSettings({ progressionPresetId: event.target.value })}
-            >
-              {PROGRESSION_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="setting-row">
-            <label className="setting-label" htmlFor="custom-progression-input">
-              커스텀 진행 (- 구분)
-            </label>
-            <input
-              id="custom-progression-input"
-              type="text"
-              placeholder="ii-V-I 또는 2-5-1"
-              value={settings.customProgression}
-              onChange={(event) => onPatchSettings({ customProgression: event.target.value })}
-            />
-            <p className="setting-help">로마숫자, 숫자(1~7), V/V 형태를 모두 지원합니다.</p>
-          </div>
-        </section>
-      )}
     </aside>
   );
 }

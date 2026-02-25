@@ -3,6 +3,7 @@ export type PracticeMode = 'random' | 'progression';
 export type ScaleType = 'major' | 'minor' | 'both';
 
 export type KeySelectionMode = 'all' | 'subset';
+export type KeyOrderMode = 'fifths' | 'fifths-reverse' | 'random' | 'custom';
 
 export type DisplayMode = 'single' | 'show-all';
 
@@ -36,11 +37,14 @@ export interface PracticeSettings {
   mode: PracticeMode;
   keySelectionMode: KeySelectionMode;
   selectedKeyIds: string[];
+  keyOrderMode: KeyOrderMode;
+  customKeyOrderIds: string[];
   scaleType: ScaleType;
   intervalSec: number;
   displayMode: DisplayMode;
   showKeyLabel: boolean;
   scoringEnabled: boolean;
+  learningMode: boolean;
   showProgressionNameInMainDisplay: boolean;
   showChordTones: boolean;
   showScore: boolean;

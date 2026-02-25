@@ -51,6 +51,7 @@ interface ProgressionCandidate {
 
 interface CreateRoundOptions {
   excludeRandomSymbol?: string;
+  keySequenceStep?: number;
 }
 
 function clampInterval(value: number): number {
@@ -63,26 +64,6 @@ function clampInterval(value: number): number {
 
 function unique(items: string[]): string[] {
   return Array.from(new Set(items));
-}
-
-function normalizeSettings(settings: PracticeSettings): PracticeSettings {
-  return {
-    ...settings,
-    intervalSec: clampInterval(settings.intervalSec),
-    selectedKeyIds: unique(settings.selectedKeyIds),
-  };
-}
-
-function patchAffectsRound(patch: Partial<PracticeSettings>): boolean {
-  return (
-    'mode' in patch ||
-    'keySelectionMode' in patch ||
-    'selectedKeyIds' in patch ||
-    'scaleType' in patch ||
-    'complexity' in patch ||
-    'progressionPresetId' in patch ||
-    'customProgression' in patch
-  );
 }
 
 function pickRandom<T>(items: T[]): T {
@@ -120,7 +101,7 @@ function getKeysByScale(scaleType: PracticeSettings['scaleType']): KeyOption[] {
   }
 }
 
-function getKeyPool(settings: PracticeSettings): KeyOption[] {
+function getBaseKeyPool(settings: PracticeSettings): KeyOption[] {
   const byScale = getKeysByScale(settings.scaleType);
 
   if (settings.keySelectionMode === 'all') {
@@ -129,6 +110,112 @@ function getKeyPool(settings: PracticeSettings): KeyOption[] {
 
   const selected = byScale.filter((key) => settings.selectedKeyIds.includes(key.id));
   return selected.length > 0 ? selected : byScale;
+}
+
+function reverseAnchoredOrder<T>(items: T[]): T[] {
+  if (items.length <= 1) {
+    return items;
+  }
+
+  return [items[0], ...items.slice(1).reverse()];
+}
+
+function getReverseFifthsPool(settings: PracticeSettings, basePool: KeyOption[]): KeyOption[] {
+  const baseIds = new Set(basePool.map((key) => key.id));
+  const orderedByScale =
+    settings.scaleType === 'major'
+      ? reverseAnchoredOrder(MAJOR_KEYS)
+      : settings.scaleType === 'minor'
+        ? reverseAnchoredOrder(MINOR_KEYS)
+        : [...reverseAnchoredOrder(MAJOR_KEYS), ...reverseAnchoredOrder(MINOR_KEYS)];
+
+  return orderedByScale.filter((key) => baseIds.has(key.id));
+}
+
+function buildCustomOrderIdsForPool(poolIds: string[], customOrderIds: string[]): string[] {
+  const inPool = new Set(poolIds);
+  const used = new Set<string>();
+  const ordered: string[] = [];
+
+  for (const keyId of customOrderIds) {
+    if (!inPool.has(keyId) || used.has(keyId)) {
+      continue;
+    }
+    ordered.push(keyId);
+    used.add(keyId);
+  }
+
+  for (const keyId of poolIds) {
+    if (used.has(keyId)) {
+      continue;
+    }
+    ordered.push(keyId);
+    used.add(keyId);
+  }
+
+  return ordered;
+}
+
+function getOrderedKeyPool(settings: PracticeSettings): KeyOption[] {
+  const basePool = getBaseKeyPool(settings);
+  if (settings.keyOrderMode === 'fifths' || settings.keyOrderMode === 'random') {
+    return basePool;
+  }
+
+  if (settings.keyOrderMode === 'fifths-reverse') {
+    return getReverseFifthsPool(settings, basePool);
+  }
+
+  const byId = new Map(basePool.map((key) => [key.id, key]));
+  const orderedIds = buildCustomOrderIdsForPool(
+    basePool.map((key) => key.id),
+    settings.customKeyOrderIds,
+  );
+  return orderedIds.map((id) => byId.get(id)).filter((key): key is KeyOption => key !== undefined);
+}
+
+function normalizeSettings(settings: PracticeSettings): PracticeSettings {
+  const selectedKeyIds = unique(settings.selectedKeyIds);
+  const customKeyOrderIds = unique(settings.customKeyOrderIds);
+
+  const withNormalizedLists: PracticeSettings = {
+    ...settings,
+    intervalSec: clampInterval(settings.intervalSec),
+    selectedKeyIds,
+    customKeyOrderIds,
+  };
+
+  const withKeyLabelRule: PracticeSettings = {
+    ...withNormalizedLists,
+    showKeyLabel: withNormalizedLists.showProgressionNameInMainDisplay ? true : withNormalizedLists.showKeyLabel,
+  };
+
+  const hasAnyHelp =
+    withKeyLabelRule.showChordTones || withKeyLabelRule.showKeyboardVoicing || withKeyLabelRule.showScore;
+  const normalized: PracticeSettings = {
+    ...withKeyLabelRule,
+    learningMode: withKeyLabelRule.scoringEnabled && hasAnyHelp ? withKeyLabelRule.learningMode : false,
+  };
+
+  const basePoolIds = getBaseKeyPool(normalized).map((key) => key.id);
+  return {
+    ...normalized,
+    customKeyOrderIds: buildCustomOrderIdsForPool(basePoolIds, normalized.customKeyOrderIds),
+  };
+}
+
+function patchAffectsRound(patch: Partial<PracticeSettings>): boolean {
+  return (
+    'mode' in patch ||
+    'keySelectionMode' in patch ||
+    'selectedKeyIds' in patch ||
+    'keyOrderMode' in patch ||
+    'customKeyOrderIds' in patch ||
+    'scaleType' in patch ||
+    'complexity' in patch ||
+    'progressionPresetId' in patch ||
+    'customProgression' in patch
+  );
 }
 
 function getAllowedComplexities(setting: PracticeSettings['complexity']): ConcreteChordComplexity[] {
@@ -205,13 +292,29 @@ function buildRandomCandidates(
   return candidates;
 }
 
+function getSequenceKey(
+  settings: PracticeSettings,
+  orderedKeyPool: KeyOption[],
+  sequenceStep: number | undefined,
+): KeyOption | null {
+  if (settings.keyOrderMode === 'random' || orderedKeyPool.length === 0) {
+    return null;
+  }
+
+  const step = typeof sequenceStep === 'number' ? sequenceStep : 0;
+  const index = ((step % orderedKeyPool.length) + orderedKeyPool.length) % orderedKeyPool.length;
+  return orderedKeyPool[index];
+}
+
 function randomRound(
   settings: PracticeSettings,
   keyPool: KeyOption[],
   weights: Record<string, number>,
+  forcedKey: KeyOption | null,
   excludeSymbol?: string,
 ): PracticeRound {
-  const allCandidates = buildRandomCandidates(settings, keyPool, weights);
+  const candidatePool = forcedKey ? [forcedKey] : keyPool;
+  const allCandidates = buildRandomCandidates(settings, candidatePool, weights);
 
   const hasAlternativeSymbol =
     excludeSymbol !== undefined && allCandidates.some((candidate) => candidate.symbol !== excludeSymbol);
@@ -285,11 +388,13 @@ function progressionRound(
   settings: PracticeSettings,
   keyPool: KeyOption[],
   weights: Record<string, number>,
+  forcedKey: KeyOption | null,
 ): PracticeRound {
   const source = resolveProgressionSource(settings);
   const tokens = splitRomanProgression(source.roman);
 
-  const candidates = buildProgressionCandidates(settings, keyPool, source.id, weights);
+  const candidatePool = forcedKey ? [forcedKey] : keyPool;
+  const candidates = buildProgressionCandidates(settings, candidatePool, source.id, weights);
   const picked = weightedPick(candidates);
 
   const builtChords = tokens
@@ -315,16 +420,18 @@ function createRound(
   weights: Record<string, number>,
   options: CreateRoundOptions = {},
 ): PracticeRound {
-  const keyPool = getKeyPool(settings);
+  const keyPool = settings.mode === 'progression' ? getOrderedKeyPool(settings) : getBaseKeyPool(settings);
   if (keyPool.length === 0) {
     return fallbackRound(settings, MAJOR_KEYS);
   }
 
+  const forcedKey = settings.mode === 'progression' ? getSequenceKey(settings, keyPool, options.keySequenceStep) : null;
+
   if (settings.mode === 'random') {
-    return randomRound(settings, keyPool, weights, options.excludeRandomSymbol);
+    return randomRound(settings, keyPool, weights, forcedKey, options.excludeRandomSymbol);
   }
 
-  return progressionRound(settings, keyPool, weights);
+  return progressionRound(settings, keyPool, weights, forcedKey);
 }
 
 function computeRate(success: number, total: number): RateStat {
@@ -355,13 +462,15 @@ function buildStats(attempts: PracticeAttempt[]): PracticeStats {
       overallSuccess += 1;
     }
 
-    if (!byKeyTable[attempt.keyId]) {
-      byKeyTable[attempt.keyId] = { success: 0, total: 0 };
-    }
+    if (attempt.mode === 'random') {
+      if (!byKeyTable[attempt.keyId]) {
+        byKeyTable[attempt.keyId] = { success: 0, total: 0 };
+      }
 
-    byKeyTable[attempt.keyId].total += 1;
-    if (attempt.success) {
-      byKeyTable[attempt.keyId].success += 1;
+      byKeyTable[attempt.keyId].total += 1;
+      if (attempt.success) {
+        byKeyTable[attempt.keyId].success += 1;
+      }
     }
 
     if (attempt.mode === 'progression') {
@@ -411,6 +520,7 @@ function reduce(state: PracticeState, action: Action): PracticeState {
         settings: nextSettings,
         round: createRound(nextSettings, state.weights, {
           excludeRandomSymbol: nextSettings.mode === 'random' ? state.round.chords[0]?.symbol : undefined,
+          keySequenceStep: state.roundVersion + 1,
         }),
         roundVersion: state.roundVersion + 1,
         currentIndex: 0,
@@ -434,6 +544,7 @@ function reduce(state: PracticeState, action: Action): PracticeState {
         settings: nextSettings,
         round: createRound(nextSettings, state.weights, {
           excludeRandomSymbol: nextSettings.mode === 'random' ? state.round.chords[0]?.symbol : undefined,
+          keySequenceStep: state.roundVersion + 1,
         }),
         roundVersion: state.roundVersion + 1,
         currentIndex: 0,
@@ -464,7 +575,7 @@ function reduce(state: PracticeState, action: Action): PracticeState {
         timestamp: Date.now(),
       };
 
-      return {
+      const nextState: PracticeState = {
         ...state,
         attempts: [...state.attempts, nextAttempt],
         weights: {
@@ -474,9 +585,34 @@ function reduce(state: PracticeState, action: Action): PracticeState {
         lastResult: action.success ? 'success' : 'fail',
         lastMarkedChordKey: currentChordKey,
       };
+
+      const isProgressionAtLastChord =
+        state.settings.mode === 'progression' && state.currentIndex >= state.round.chords.length - 1;
+      const shouldAdvanceAfterScoring =
+        state.settings.scoringEnabled &&
+        (state.settings.learningMode
+          ? state.settings.mode === 'random' || state.settings.mode === 'progression' || isProgressionAtLastChord
+          : isProgressionAtLastChord);
+      if (!shouldAdvanceAfterScoring) {
+        return nextState;
+      }
+
+      return {
+        ...nextState,
+        round: createRound(state.settings, nextState.weights, {
+          excludeRandomSymbol: state.settings.mode === 'random' ? state.round.chords[0]?.symbol : undefined,
+          keySequenceStep: state.roundVersion + 1,
+        }),
+        roundVersion: state.roundVersion + 1,
+        currentIndex: 0,
+      };
     }
 
     case 'NEXT': {
+      if (state.settings.scoringEnabled && state.settings.learningMode && state.settings.mode === 'random') {
+        return state;
+      }
+
       if (state.settings.mode === 'progression' && state.currentIndex < state.round.chords.length - 1) {
         return {
           ...state,
@@ -485,10 +621,15 @@ function reduce(state: PracticeState, action: Action): PracticeState {
         };
       }
 
+      if (state.settings.mode === 'progression' && state.settings.scoringEnabled) {
+        return state;
+      }
+
       return {
         ...state,
         round: createRound(state.settings, state.weights, {
           excludeRandomSymbol: state.settings.mode === 'random' ? state.round.chords[0]?.symbol : undefined,
+          keySequenceStep: state.roundVersion + 1,
         }),
         roundVersion: state.roundVersion + 1,
         currentIndex: 0,
@@ -507,7 +648,7 @@ function initState(): PracticeState {
   return {
     settings,
     isRunning: false,
-    round: createRound(settings, {}),
+    round: createRound(settings, {}, { keySequenceStep: 0 }),
     roundVersion: 1,
     currentIndex: 0,
     attempts: [],
@@ -545,36 +686,28 @@ export function usePracticeEngine() {
   }, []);
 
   useEffect(() => {
-    if (!state.isRunning) {
+    if (!state.isRunning || (state.settings.scoringEnabled && state.settings.learningMode)) {
       return;
     }
 
     const intervalMs = state.settings.intervalSec * 1000;
-    let timeoutId: number | undefined;
-    let nextTickAt = performance.now() + intervalMs;
-
-    const run = () => {
-      const now = performance.now();
-
-      while (now >= nextTickAt - 2) {
-        dispatch({ type: 'NEXT' });
-        nextTickAt += intervalMs;
-      }
-
-      const delay = Math.max(0, nextTickAt - performance.now());
-      timeoutId = window.setTimeout(run, delay);
-    };
-
-    timeoutId = window.setTimeout(run, intervalMs);
+    const timeoutId = window.setTimeout(() => {
+      dispatch({ type: 'NEXT' });
+    }, intervalMs);
 
     return () => {
-      if (timeoutId !== undefined) {
-        window.clearTimeout(timeoutId);
-      }
+      window.clearTimeout(timeoutId);
     };
-  }, [state.isRunning, state.settings.intervalSec]);
+  }, [
+    state.currentIndex,
+    state.isRunning,
+    state.roundVersion,
+    state.settings.intervalSec,
+    state.settings.learningMode,
+    state.settings.scoringEnabled,
+  ]);
 
-  const activeKeyPool = useMemo(() => getKeyPool(state.settings), [
+  const activeKeyPool = useMemo(() => getBaseKeyPool(state.settings), [
     state.settings.keySelectionMode,
     state.settings.scaleType,
     state.settings.selectedKeyIds,

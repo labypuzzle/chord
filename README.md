@@ -1,100 +1,84 @@
-<<<<<<< HEAD
-# chord
-코드연습이나하자
-=======
-# Piano Chord / Progression Trainer (React)
+# Piano Chord / Progression Trainer
 
-Phase 5 implementation (v2):
-- React + TypeScript + Vite
-- Large center chord display
-- Random chord / progression modes
-- Key pool (all or selected), scale type, interval, display mode, harmony complexity
-- Progression presets + custom Roman input (`-` separator)
-- Progression mode option: show progression names instead of chord names in main display
-- Chord symbol notation options: `maj7` / `M7` / jazz (`-7`, `△7`, `ø7`, `°`)
-- Audio ON/OFF, 3-2-1 count-in
-- Scoring mode toggle (show/hide success/fail + stats panel)
-- Keyboard/voicing view toggle (Canvas piano)
-- Score view toggle (VexFlow Grand Staff with key signature)
-- Triad voicing fixed: LH root + RH `1-3-5`
-- Progression-mode RH inversion toggle with DP voice-leading (alpha=0.3)
-- 7th RH voicing mode: `7-3-5`(default) / `3-5-7`
-- Drift-corrected scheduling for chord stepping
-- Self-report buttons: success / fail
-- Stats: overall, by key, by progression, recent 20
-- Spaced repetition weighted sampling (fail-up, success-decay)
-- Start/Stop transport + keyboard shortcuts
-- Module split: `SettingsPanel`, `ChordDisplay`, `ProgressionStrip`, `PracticeEngine`
+12개 키에서 코드를 빠르게 읽고-치고-듣는 연습용 웹앱입니다.
+중앙 카드 중심 UI로 랜덤 코드/진행 연습, 도움말, 채점/통계를 제공합니다.
 
-## Run
+## 앱 목적
 
-1. Install dependencies
+- 코드 심볼/도수(로마숫자) 인지 속도 향상
+- 진행 단위 반응 훈련
+- 소리/건반/악보를 함께 보는 실전형 연습
+- 실패 항목을 더 자주 복습하는 반복 학습
 
-```bash
-npm install
-```
+## 제공 기능
 
-2. Start dev server
+### 1) 출제 모드
+- 랜덤 코드
+- 진행
 
-```bash
-npm run dev
-```
+### 2) 출제 조건
+- 키 풀: 전체 12키 / 일부 선택
+- 스케일 타입: major만 / minor만 / major+minor
+- 인터벌(초): 프리셋 선택 + 직접 입력
+- 코드 종류: 3화음 / 7화음 / 3화음+7화음
 
-3. Build
+### 3) 키 순서 (진행 모드 전용)
+- 랜덤
+- 5도권 순서 (C → G → D ...)
+- 5도권 순서 거꾸로 (C → F → Bb ...)
+- 직접 입력(선택한 키 순서 수동 편집)
 
-```bash
-npm run build
-```
+### 4) 진행 순서
+- 프리셋 진행 선택
+  - 2-5-1, 5-1, 4-1, 1-6-2-5, 도미넌트 체인, 다이아토닉 상행, 6-4-1-5
+- 커스텀 진행 입력
+  - 로마숫자, 숫자(예: 2-5-1), V/V 형태 지원
 
-## GitHub Pages Deploy
+### 5) 표기
+- 코드 표기법
+  - maj7 표기
+  - M7 표기
+  - 재즈 표기 (예: C-7, C△7, Cø7)
+- 어렵게 > 코드 이름 가리기
+  - 코드명 대신 도수(로마숫자) 표시
+  - 키 표시는 자동 ON
+- 키 표시
 
-이 프로젝트는 `build` 시 Vite `base`를 `./`로 사용하도록 설정되어,
-`https://<user>.github.io/<repo>/` 같은 레포 하위 경로에서도 정적 파일 경로가 깨지지 않습니다.
+### 6) 도움말
+- 구성음 보여주기
+- 건반 보기
+  - 활성 음 오버레이
+  - 건반 위 계이름 표기 옵션
+- 진행 모드 전용: LH 이동을 고려한 전위 형태
+- 악보 보기
 
-1. 이 저장소를 GitHub에 push
-2. GitHub 저장소 설정에서 `Settings > Pages`로 이동
-3. `Source`를 `GitHub Actions`로 선택
-4. `main`(또는 `master`) 브랜치에 push하면 `.github/workflows/deploy-pages.yml`이 자동 배포
+### 7) 오디오
+- 코드 오디오 재생 ON/OFF
+- 3-2-1 카운트인
+- 학습 모드에서는 카드 뒷면 전환 시 소리 재생
 
-### Fallback: Branch (`main/docs`) 배포
+### 8) 채점/통계
+- 채점 모드 ON/OFF
+- 성공 / 실패 기록
+- 통계
+  - 전체 성공률
+  - 최근 20개 성공률
+  - 키별 성공률
+  - 진행별 성공률
 
-Actions 설정이 꼬였을 때는 아래 방식이 가장 단순합니다.
+### 9) 학습 모드
+- 채점 모드에서 사용
+- 카드 클릭으로 앞면/뒷면 토글
+- 자동 진행 중지
+- 랜덤 모드
+  - 앞면: 문제
+  - 뒷면: 선택한 도움말
+- 진행 모드
+  - 앞면: 중앙 대형 진행 스트립
+  - 뒷면: 진행을 구성하는 모든 코드의 도움말을 세로 목록으로 표시
 
-1. 정적 파일 생성
-
-```bash
-npm run build:pages
-```
-
-2. `docs/`를 커밋/푸시
-3. GitHub `Settings > Pages`에서:
-   - `Source`: `Deploy from a branch`
-   - `Branch`: `main`
-   - `Folder`: `/docs`
-
-## Keyboard shortcuts
-
-- `Space`: Start / Stop
-- `ArrowRight`: Next
-- `ArrowUp`: Interval +0.5s
-- `ArrowDown`: Interval -0.5s
-
-## Project structure
-
-- `src/engine/PracticeEngine.ts`: state, round generation, timer loop, control actions
-- `src/components/SettingsPanel.tsx`: settings and controls UI
-- `src/components/ChordDisplay.tsx`: large current chord display
-- `src/components/ProgressionStrip.tsx`: show-all progression with current-step highlight
-- `src/lib/musicTheory.ts`: Roman parser, diatonic/secondary dominant chord builder
-- `src/lib/voicing.ts`: LH/RH voicing builder + progression DP optimizer
-- `src/constants/music.ts`: key definitions, preset progressions, defaults
-- `src/engine/AudioManager.ts`: smplr load attempt + fallback synth/click engine
-- `src/components/KeyboardCanvas.tsx`: 2-octave keyboard canvas renderer
-- `src/components/ScoreView.tsx`: phase-5 score renderer (VexFlow grand staff + key signature)
-- `src/App.tsx`: phase-5 composition, transport, and rendering
-
-## Note
-
-- The app attempts to load `smplr` (`SplendidGrandPiano`) at runtime.
-- If `smplr` is unavailable in the current environment, it falls back to a built-in WebAudio synth so audio features still work.
->>>>>>> 95bafaa (Initial commit: chord trainer + github pages)
+### 10) 단축키
+- Space: 시작/정지
+- ArrowRight: 다음 코드
+- ArrowUp: 인터벌 +0.5초
+- ArrowDown: 인터벌 -0.5초

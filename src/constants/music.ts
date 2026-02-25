@@ -8,7 +8,7 @@ export const MAJOR_KEYS: KeyOption[] = [
   { id: 'E-major', label: 'E', tonicLabel: 'E', tonicPc: 4, kind: 'major', accidentalPreference: 'sharp' },
   { id: 'B-major', label: 'B', tonicLabel: 'B', tonicPc: 11, kind: 'major', accidentalPreference: 'sharp' },
   { id: 'Gflat-major', label: 'Gb', tonicLabel: 'Gb', tonicPc: 6, kind: 'major', accidentalPreference: 'flat' },
-  { id: 'Csharp-major', label: 'C#', tonicLabel: 'C#', tonicPc: 1, kind: 'major', accidentalPreference: 'sharp' },
+  { id: 'Dflat-major', label: 'Db', tonicLabel: 'Db', tonicPc: 1, kind: 'major', accidentalPreference: 'flat' },
   { id: 'Aflat-major', label: 'Ab', tonicLabel: 'Ab', tonicPc: 8, kind: 'major', accidentalPreference: 'flat' },
   { id: 'Eflat-major', label: 'Eb', tonicLabel: 'Eb', tonicPc: 3, kind: 'major', accidentalPreference: 'flat' },
   { id: 'Bflat-major', label: 'Bb', tonicLabel: 'Bb', tonicPc: 10, kind: 'major', accidentalPreference: 'flat' },
@@ -33,16 +33,17 @@ export const MINOR_KEYS: KeyOption[] = [
 export const ALL_KEYS: KeyOption[] = [...MAJOR_KEYS, ...MINOR_KEYS];
 
 export const PROGRESSION_PRESETS: ProgressionPreset[] = [
-  { id: 'ii-v-i', label: 'ii-V-I 진행', roman: 'ii-V-I' },
-  { id: 'iv-i', label: 'IV-I 진행', roman: 'IV-I' },
-  { id: 'i-vi-ii-v', label: 'I-vi-ii-V 진행', roman: 'I-vi-ii-V' },
+  { id: 'ii-v-i', label: '2-5-1 진행', roman: 'ii-V-I' },
+  { id: 'v-i', label: '5-1 진행', roman: 'V-I' },
+  { id: 'iv-i', label: '4-1 진행', roman: 'IV-I' },
+  { id: 'i-vi-ii-v', label: '1-6-2-5 진행', roman: 'I-vi-ii-V' },
   {
     id: 'dominant-chain',
-    label: '도미넌트 체인 (7단계, ...-V-I)',
+    label: '도미넌트 체인 (7단계, ...-5-1)',
     roman: 'V/VII-V/III-V/VI-V/II-V/V-V-I',
   },
-  { id: 'diatonic-up', label: '다이아토닉 상행', roman: 'I-ii-iii-IV-V-vi-viio' },
-  { id: 'vi-iv-i-v', label: 'vi-IV-I-V 진행', roman: 'vi-IV-I-V' },
+  { id: 'diatonic-up', label: '다이아토닉 상행 (1-2-3-4-5-6-7)', roman: 'I-ii-iii-IV-V-vi-viio' },
+  { id: 'vi-iv-i-v', label: '6-4-1-5 진행', roman: 'vi-IV-I-V' },
   { id: 'custom', label: '커스텀 입력', roman: '' },
 ];
 
@@ -50,11 +51,14 @@ export const DEFAULT_SETTINGS: PracticeSettings = {
   mode: 'random',
   keySelectionMode: 'all',
   selectedKeyIds: [],
+  keyOrderMode: 'random',
+  customKeyOrderIds: [],
   scaleType: 'major',
   intervalSec: 3,
   displayMode: 'single',
   showKeyLabel: true,
   scoringEnabled: false,
+  learningMode: false,
   showProgressionNameInMainDisplay: false,
   showChordTones: false,
   showScore: false,
